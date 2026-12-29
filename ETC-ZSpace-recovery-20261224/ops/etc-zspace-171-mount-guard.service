@@ -1,0 +1,16 @@
+[Unit]
+Description=ETC ZSpace 1.7.1 supervised mount identity check
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/ETC-ZSpace-recovery-20261224
+UMask=0077
+Nice=12
+LimitCORE=0
+NoNewPrivileges=yes
+MemoryMax=1536M
+TasksMax=48
+CPUQuota=70%
+TimeoutStartSec=330
+ExecStartPre=/usr/bin/sha256sum --quiet -c ops/guard.sha256
+ExecStart=/usr/bin/env -i LANG=C.UTF-8 PATH=/usr/bin:/bin HOME=%h XDG_RUNTIME_DIR=%t DBUS_SESSION_BUS_ADDRESS=unix:path=%t/bus /usr/bin/python3 -IB %h/ETC-ZSpace-recovery-20261224/mount_guard.py

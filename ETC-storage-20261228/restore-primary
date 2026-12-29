@@ -1,0 +1,4 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+exec /usr/bin/python3 -IB /home/mcp-example/ETC-storage-20261228/fallback_primary.py "$@"

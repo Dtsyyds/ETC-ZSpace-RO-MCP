@@ -1,0 +1,82 @@
+#!/usr/bin/python3 -I
+"""Offline enrollment review. Does not change the registry or run a client."""
+
+import json
+import os
+import re
+import sys
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import core
+
+
+def compatible(old, new):
+    # Extra optional parameters preserve the legacy request space.
+    return {k: v for k, v in old.items() if k != "properties"} == {
+        k: v for k, v in new.items() if k != "properties"
+    } and all(new["properties"].get(k) == v for k, v in old["properties"].items())
+
+
+def run():
+    os.umask(0o077)
+    v, expected = sys.argv[1:]
+    core.require(
+        re.fullmatch("[0-9]+[.][0-9]+[.][0-9]+", v)
+        and re.fullmatch("[a-f0-9]{64}", expected),
+        "invalid_input",
+    )
+    fp = core.private(core.D / "releases" / (v + ".json"))
+    core.require(core.digest(fp) == expected, "unreviewed_descriptor")
+    base = core.policy()
+    core.require(base["versions"].get(v, expected) == expected, "immutable_release")
+    prior = [core.load(tag, False) for tag in base["versions"] if tag != v]
+    base["versions"][v] = expected
+    core.policy = lambda: base
+    cfg = core.load(v, False)
+    for other in prior:
+        core.require(
+            all(cfg[x] != other[x] for x in ["directory", "lab_directory"])
+            and cfg["unit"] != other["unit"],
+            "duplicate_target",
+        )
+        if tuple(map(int, other["version"].split("."))) < tuple(map(int, v.split("."))):
+            core.require(
+                set(other["tool_names"]) <= set(cfg["tool_names"]),
+                "missing_legacy_tool",
+            )
+            index = {t["name"]: t for t in cfg["tools"]}
+            core.require(
+                all(
+                    compatible(t["inputSchema"], index[t["name"]]["inputSchema"])
+                    for t in other["tools"]
+                ),
+                "schema_regression",
+            )
+    for lab in [True, False]:
+        cfg = core.load(v, lab)
+        result = core.preflight(v, lab)
+        print(
+            json.dumps(
+                dict(
+                    version=v,
+                    lab=lab,
+                    count=result["count"],
+                    sha256=expected,
+                    verified_at=result["verified_at"],
+                    schema_match=True,
+                    registry_modified=False,
+                )
+            )
+        )
+
+
+if __name__ == "__main__":
+    try:
+        run()
+    except Exception as e:
+        print(
+            str(e) if isinstance(e, core.Fault) else type(e).__name__, file=sys.stderr
+        )
+        sys.exit(1)

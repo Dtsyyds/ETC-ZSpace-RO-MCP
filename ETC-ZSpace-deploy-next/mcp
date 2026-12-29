@@ -1,0 +1,6 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+ulimit -c 0
+cd -P -- "$(dirname -- "$0")"
+exec /usr/bin/env -i PATH=/usr/bin:/bin LANG=C.UTF-8 HOME="$HOME" XDG_RUNTIME_DIR="/run/user/$(id -u)" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$(id -u)/bus" TMPDIR="$PWD/tmp" /usr/bin/python3 -I -B "$PWD/manager.py" "$@"

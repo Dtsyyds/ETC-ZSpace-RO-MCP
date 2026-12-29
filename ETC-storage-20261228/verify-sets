@@ -1,0 +1,4 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+exec /usr/bin/ionice -c 3 /usr/bin/nice -n 18 /usr/bin/python3 -IB /home/mcp-example/ETC-storage-20261228/verify_sets.py "$@"

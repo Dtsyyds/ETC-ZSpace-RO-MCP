@@ -1,0 +1,8 @@
+[Unit]
+Description=ETC local storage monitoring every five minutes
+[Timer]
+OnActiveSec=15
+OnUnitInactiveSec=300
+AccuracySec=15s
+[Install]
+WantedBy=timers.target

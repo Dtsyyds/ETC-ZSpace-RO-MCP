@@ -1,0 +1,8 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+cd /home/mcp-example/ETC-storage-20261228
+if [[ $# == 0 || ( $# == 1 && $1 == --check ) ]]; then exec /usr/bin/python3 -IB manage.py restore-check; fi
+if [[ $# == 1 && $1 == --apply ]]; then exec /usr/bin/python3 -IB manage.py restore-local --apply; fi
+echo 'restore-local --check | restore-local --apply' >&2
+exit 2

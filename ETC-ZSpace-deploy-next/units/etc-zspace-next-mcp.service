@@ -1,0 +1,17 @@
+[Unit]
+Description=ETC ZSpace session supervisor
+[Service]
+Type=exec
+WorkingDirectory=/home/mcp-example/ETC-ZSpace-deploy-next
+ExecStart=/home/mcp-example/ETC-ZSpace-deploy-next/mcp supervise
+UMask=0077
+LimitCORE=0
+NoNewPrivileges=yes
+CPUQuota=150%
+MemoryMax=3072M
+TasksMax=128
+KillMode=mixed
+TimeoutStopSec=100s
+Restart=no
+StandardOutput=null
+StandardError=null

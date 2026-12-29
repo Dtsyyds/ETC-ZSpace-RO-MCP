@@ -1,0 +1,24 @@
+[Unit]
+Description=ETC ZSpace 1.7.1 catalog content and sensor indexes
+StartLimitIntervalSec=0
+
+[Service]
+Type=exec
+WorkingDirectory=/home/mcp-example/ETC-ZSpace-RO-v1.7.1
+ExecStartPre=/usr/bin/test -f /home/mcp-example/ETC-ZSpace-RO-v1.7.1/state/foreground.lock
+ExecStartPre=/usr/bin/env -i LANG=C.UTF-8 PATH=/usr/bin:/bin HOME=/home/mcp-example/ETC-ZSpace-RO-v1.7.1/tmp TMPDIR=/home/mcp-example/ETC-ZSpace-RO-v1.7.1/tmp /home/mcp-example/ETC-ZSpace-RO-v1.7.1/.venv/bin/python -I -B /home/mcp-example/ETC-ZSpace-RO-v1.7.1/ops/pre_sync.py
+ExecStart=/usr/bin/env -i LANG=C.UTF-8 PATH=/usr/bin:/bin HOME=/home/mcp-example/ETC-ZSpace-RO-v1.7.1/tmp TMPDIR=/home/mcp-example/ETC-ZSpace-RO-v1.7.1/tmp /home/mcp-example/ETC-ZSpace-RO-v1.7.1/.venv/bin/python -I -B /home/mcp-example/ETC-ZSpace-RO-v1.7.1/sync_catalog.py --watch 300 --log-local
+Nice=12
+UMask=0077
+LimitCORE=0
+NoNewPrivileges=yes
+CPUQuota=100%
+MemoryMax=3072M
+TasksMax=64
+Restart=on-failure
+RestartSec=60s
+KillMode=control-group
+TimeoutStopSec=60s
+
+[Install]
+WantedBy=default.target

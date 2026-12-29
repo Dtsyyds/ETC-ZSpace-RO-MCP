@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "production_enabled": false,
+  "observed_service": "etc-zspace-mcp.service",
+  "initial": "1.7.1",
+  "last_stable": "1.7.1",
+  "versions": {
+    "1.7.1": "194be66e11ceb48b709ccd02a44a5cdd05a927e51b4161142366dcd7ac762165"
+  },
+  "client_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+  "stable_sync_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+  "legacy_control_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+  "legacy_module_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+  "migration_candidate": "1.7.1",
+  "stable_sync_unit": "etc-zspace-next-sync-1-7-1.service"
+}

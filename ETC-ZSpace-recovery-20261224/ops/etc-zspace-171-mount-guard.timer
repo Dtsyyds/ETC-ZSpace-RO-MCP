@@ -1,0 +1,11 @@
+[Unit]
+Description=ETC ZSpace 1.7.1 periodic mount and heartbeat verification
+
+[Timer]
+OnStartupSec=120
+OnUnitActiveSec=120
+AccuracySec=5s
+Unit=etc-zspace-171-mount-guard.service
+
+[Install]
+WantedBy=timers.target

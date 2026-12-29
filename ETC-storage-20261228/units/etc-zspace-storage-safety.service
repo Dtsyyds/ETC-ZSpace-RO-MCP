@@ -1,0 +1,12 @@
+[Unit]
+Description=ETC local RAID disk and index heartbeat monitor
+[Service]
+Type=oneshot
+Nice=15
+UMask=0077
+NoNewPrivileges=yes
+LimitCORE=0
+MemoryMax=128M
+TasksMax=12
+TimeoutStartSec=120
+ExecStart=/usr/bin/env -i PATH=/usr/bin:/bin LANG=C.UTF-8 /usr/bin/python3 -IB /home/mcp-example/ETC-storage-20261228/storage_monitor.py

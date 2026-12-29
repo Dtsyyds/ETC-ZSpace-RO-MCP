@@ -1,0 +1,111 @@
+#!/usr/bin/python3 -IB
+"""Read-only health checks. Does not touch Tunnel traffic or read credentials."""
+import datetime as dt,os,sys,errno,stat,json,subprocess as sp,sqlite3,socket,time
+from pathlib import Path
+from contextlib import closing
+M=Path('/home/mcp-example/ETC-ZSpace-deploy-next')
+if os.getuid()!=1000 or M.resolve()!=M or M.stat().st_mode&0o077:sys.exit('unsafe_user_or_directory')
+sys.path.insert(0,str(M))
+import core
+def run(*args):
+ p=sp.run([M/'mcp',*args],capture_output=True,text=True,timeout=100)
+ return json.loads(p.stdout)
+def identity(pid,v):
+ r=Path('/proc')/str(pid)
+ found={}
+ for p in (r/'fd').iterdir():
+  try:name=os.readlink(p)
+  except FileNotFoundError:continue
+  if name not in (str(r/'fdinfo'),str(r/'mountinfo'),str(v/'state/startup-verified.lock')):continue
+  a=os.stat(p); ref=os.stat(name)
+  flags=(r/'fdinfo'/p.name).read_text().splitlines()
+  val=int(next(s.split()[1] for s in flags if s.startswith('flags:')),8)
+  locked=any(s.startswith('lock:') and 'FLOCK' in s and 'READ' in s and str(pid) in s.split() for s in flags)
+  found[Path(name).name]=dict(fd=p.name,same_inode=os.path.samestat(a,ref),inode=a.st_ino,opath=bool(val&os.O_PATH),locked=locked)
+ return found
+def diagnosis(fast=False):
+ a=dict(time=dt.datetime.now().astimezone().isoformat(timespec='seconds'),errors=[])
+ def err(s):a['errors'].append(s)
+ try:
+  with socket.create_connection(('192.0.2.10',445),3):a['tcp_445']=True
+ except OSError:err('NETWORK_OR_SMB_UNAVAILABLE')
+ try:
+  a['mount']=core.mount()
+ except Exception:err('MOUNT_UNAVAILABLE')
+ try:
+  s=run('status')
+  a.update({k:s.get(k) for k in ['version','state','supervisor','clients','client','tools','tree','health']})
+  if not s.get('active') or not s.get('managed') or s.get('clients')!=[s.get('client')] or not s.get('health',{}).get('ready'):err('TUNNEL_UNHEALTHY')
+  cfg=core.load(s['state']['current'],False)
+  r=cfg['root']
+  if s.get('tools')!=len(cfg['tools']):err('SCHEMA_MISMATCH')
+  if s.get('version')=='1.7.1':
+   try:
+    pid=s['tree']['query'][0]
+    q=identity(pid,r);a['process_verification']=q
+    if not all(q.get(k,{}).get('same_inode') and q[k]['opath'] for k in ('fdinfo','mountinfo')):err('PROC_RULE_IDENTITY_LOST')
+    if not q.get('startup-verified.lock',{}).get('locked'):err('STARTUP_PROBE_NOT_CONFIRMED')
+    line=next(l for l in Path('/proc',str(pid),'status').read_text().splitlines() if l.startswith('Seccomp:'))
+    if line.split()[1]!='2':err('ISOLATION_NOT_CONFIRMED')
+   except Exception:err('PROCESS_PROBE_UNAVAILABLE')
+ except Exception:
+  err('MANAGEMENT_UNAVAILABLE')
+  return a
+ sync=core.sync(cfg)
+ a['sync']={k:sync.get(k) for k in ['unit','phase','healthy','lock_held','last_success','age_s','job','content','counts','last_failure']}
+ a['sync'].update({k:sync['service'].get(k) for k in ('MainPID','NRestarts','ActiveState','Nice')})
+ if not sync.get('active') or not sync.get('lock_held') or sync.get('age_s') is None or sync['age_s']>45:err('SYNC_HEARTBEAT')
+ if not sync.get('healthy') and sync['phase']!='scanning':
+  if sync.get('job')!='indexing' and sync.get('content')!='indexing' and (sync.get('sensor') or {}).get('phase')!='indexing':err('SYNC_NOT_READY')
+ if 'mount' not in a:return a
+ sys.path.insert(0,str(r))
+ import team_catalog as tc
+ try:
+  with tc.public_root() as root,tc.opened(root) as dr,os.scandir(dr) as rows:
+   top=[item.name for item in rows if item.is_dir(follow_symlinks=False)]
+   if not top:err('EMPTY_ROOT')
+   for t in top:
+    with tc.opened(root,t) as f,os.scandir(f) as children:next(children,None)
+   a['projects_checked']=len(top)
+ except PermissionError:err('PERMISSION_DENIED')
+ except tc.Problem:err('MOUNT_UNAVAILABLE')
+ except OSError as e:err('NAS_IO_'+errno.errorcode.get(e.errno,'UNKNOWN'))
+ try:
+  a['db']={}
+  for k in ('catalog','text'):
+   with closing(tc.reader(r/cfg['storage'][k])) as db:
+    if not fast and [tuple(z) for z in db.execute('pragma quick_check')]!=[('ok',)]:err('DATABASE_INTEGRITY')
+    m=tc.meta(db)
+    a['db'][k]={n:m.get(n) for n in ('mount_id','snapshot','counts','segments') if n in m}
+    if m['mount_id']!=a['mount']['id']:err('REMOUNT_RESCAN_REQUIRED')
+  if a['db']['catalog']['snapshot']!=a['db']['text']['snapshot']:err('DB_SNAPSHOT_MISMATCH')
+ except PermissionError:err('DATABASE_PERMISSION_DENIED')
+ except Exception:err('DATABASE_UNAVAILABLE')
+ try:
+  a['indexes']={}
+  for key,ext in [('index','*.idx'),('checkpoints','*.bin'),('sensors','*.s14')]:
+   files=list(core.private(r/key).glob(ext))
+   if len(files)<cfg['minimum']['batches' if key=='index' else 'shards']:err('INDEX_INCOMPLETE')
+   for f in files:
+    with core.private(f).open('rb') as inp:
+     if not inp.read(1):err('INDEX_EMPTY')
+   a['indexes'][key]=len(files)
+  with core.private(r/'state/origins.json').open('rb') as src:
+   obj=json.load(src)
+   a['indexes']['origin_rows']=len(obj['rows'])
+   if obj['snapshot']!=a['db']['catalog']['snapshot']:err('ORIGIN_STALE')
+  if not fast:core.check_sidecars(cfg,True)
+ except PermissionError:err('INDEX_PERMISSION_DENIED')
+ except Exception:err('INDEX_UNAVAILABLE')
+ if not fast and not any(x in a['errors'] for x in ['MOUNT_UNAVAILABLE','EMPTY_ROOT','NETWORK_OR_SMB_UNAVAILABLE']):
+  try:
+   c=run('check')
+   a['fresh_stdio']={'ok':c.get('ok',False),'tools':c.get('probe',{}).get('count')}
+   if not c.get('ok'):err('FRESH_CHECK_FAILED')
+  except Exception:err('CHECK_TIMEOUT')
+ return a
+if __name__=='__main__':
+ try:d=diagnosis(sys.argv[1:]==['--fast'])
+ except Exception as e:d={'errors':['DIAGNOSTIC_'+type(e).__name__]}
+ print(json.dumps(d,ensure_ascii=False,indent=2))
+ sys.exit(1 if d['errors'] else 0)

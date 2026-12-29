@@ -1,0 +1,11 @@
+lz4==4.4.5
+mcap==1.7.0
+mcap-ros2-support==0.7.0
+zstandard==0.26.0
+PyYAML==6.0.3
+PyMuPDF==1.26.7
+Pillow==13.0.0
+av==19.1.0
+defusedxml==0.7.1
+
+numpy==2.2.6

@@ -1,0 +1,23 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+M=/home/mcp-example/ETC-ZSpace-deploy-next
+X=/home/mcp-example/ETC-ZSpace-recovery-20261224
+cd "$M"
+test "$(id -u)" -eq 1000
+sha256sum --quiet -c MANIFEST.sha256
+"$M/mcp" status | /usr/bin/python3 -IB -c 'import json,sys
+s=json.load(sys.stdin)
+if not(s["managed"] and s["state"]["current"]=="1.7.1" and not s["state"]["pending"] and s["supervisor"] and s["clients"]==[s["client"]]):sys.exit("需要核实受管客户端与当前版本，已保留原服务")'
+case "${1:-}" in
+  --restart) target=1.7.1; op=(restart);;
+  --rollback) target=1.7.0; op=(rollback 1.7.0)
+    "$M/mcp" status | /usr/bin/python3 -IB -c 'import json,sys
+if json.load(sys.stdin)["state"]["previous"]!="1.7.0":sys.exit("回退目标已变化，已中止")';;
+  *) echo '用法 recover --restart 或 recover --rollback';exit 2;;
+esac
+"$M/mcp" preflight "$target" | /usr/bin/python3 -IB -c 'import json,sys
+s=json.load(sys.stdin)
+if not(s.get("promotion_ready") and s["count"]==31 and s["mount"]["type"] in ["cifs","smb3"]):sys.exit("同步或预检尚未通过，保留原服务")'
+"$M/mcp" "${op[@]}"
+"$X/diagnose"

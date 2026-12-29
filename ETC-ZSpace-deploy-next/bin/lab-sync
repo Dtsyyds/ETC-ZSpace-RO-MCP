@@ -1,0 +1,85 @@
+#!/usr/bin/python3 -I
+"""Transient fixture worker. Never calls systemctl on a configured production unit."""
+
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import core
+
+
+def run():
+    op, v = sys.argv[1:]
+    c = core.load(v, True)
+    u = c["unit"]
+    s = c["sync"]
+    r = c["root"]
+    core.require(
+        not s["external"]
+        and u.startswith("etc-next-lab-sync-")
+        and r.parent == core.D / "lab"
+        and r.name != "long",
+        "wrong_scope",
+    )
+    pid = int(core.unit(u).get("MainPID", 0))
+    if op == "start":
+        core.require(not pid and not core.writer_lock(r / "state/worker.lock"), "busy")
+        subprocess.run(
+            [
+                "systemd-run",
+                "--user",
+                "--collect",
+                "--unit=" + u,
+                "--working-directory=" + str(r),
+                "-p",
+                "Restart=on-failure",
+                "-p",
+                f"RestartSec={s['restart_s']}",
+                "-p",
+                f"Nice={s['nice']}",
+                "-p",
+                f"CPUQuota={s['cpu_percent']}%",
+                "-p",
+                f"MemoryMax={s['memory_mib']}M",
+                "-p",
+                f"TasksMax={s['tasks']}",
+                "-p",
+                "LimitCORE=0",
+                "-p",
+                "NoNewPrivileges=yes",
+                "-p",
+                "UMask=0077",
+                "/usr/bin/env",
+                "-i",
+                "LANG=C.UTF-8",
+                "PATH=/usr/bin:/bin",
+                "HOME=" + str(r / "tmp"),
+                "TMPDIR=" + str(r / "tmp"),
+                str(r / c["python"]),
+                "-I",
+                "-B",
+                str(r / s["file"]),
+                "--watch",
+                str(s["interval"]),
+                "--log-local",
+            ],
+            check=True,
+        )
+    else:
+        core.require(
+            op == "stop"
+            and pid
+            and os.fsencode(r / s["file"]) in core.argv(pid)
+            and u in Path("/proc", str(pid), "cgroup").read_text(),
+            "unowned",
+        )
+        subprocess.run(["systemctl", "--user", "stop", u], check=True)
+        core.require(not int(core.unit(u).get("MainPID", 0)), "still_running")
+    print(op, u)
+
+
+if __name__ == "__main__":
+    run()

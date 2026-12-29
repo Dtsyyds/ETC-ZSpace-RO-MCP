@@ -1,0 +1,22 @@
+{
+  "reader": {
+    "enabled": true,
+    "epoch": 1,
+    "scopes": [
+      "catalog",
+      "content",
+      "sensor",
+      "derived"
+    ]
+  },
+  "web": {
+    "enabled": false,
+    "epoch": 1,
+    "scopes": []
+  },
+  "local": {
+    "enabled": false,
+    "epoch": 1,
+    "scopes": []
+  }
+}
